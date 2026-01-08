@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Dados de Dengue de Mauá por ano de sintomas</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!-- Estilo -->
+<script src="https://cdn.tailwindcss.com"></script>
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<!-- PapaParse (CSV Google Sheets) -->
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+
+<style>
+body { background: linear-gradient(180deg,#f1f5f9,#e2e8f0); }
+.card { background:white; border-radius:16px; padding:16px; box-shadow:0 10px 25px rgba(0,0,0,.08); }
+canvas { max-height:420px; }
+</style>
+</head>
+
+<body class="p-6">
+<div class="max-w-7xl mx-auto">
+
+<h1 class="text-2xl font-bold mb-6">
+Dados de Dengue de Mauá por ano de sintomas
+</h1>
+
+<!-- FILTROS -->
+<div class="card mb-6 grid grid-cols-1 md:grid-cols-2 gap-4">
+  <select id="filtroAno" class="border rounded p-3 text-lg">
+    <option value="">Todos os anos</option>
+  </select>
+
+  <select id="filtroUBS" class="border rounded p-3 text-lg">
+    <option value="">Todas as UBS</option>
+  </select>
+</div>
+
+<!-- GRÁFICOS PRINCIPAIS -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
+  <div class="card">
+    <canvas id="grafAno"></canvas>
+  </div>
+  <div class="card">
+    <canvas id="grafSem"></canvas>
+  </div>
+</div>
+
+<h2 class="text-xl font-semibold mb-4">Gráficos por variável</h2>
+
+<div id="graficosVariaveis"
+     class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+</div>
+
+</div>
+
+<script>
+/* ================== CONFIG ================== */
+const CSV_URL =
+"https://docs.google.com/spreadsheets/d/1xkuMcqxy2GJaPEyiBv5Z6kuTVpVjQ7BHFiYpyVRmthU/gviz/tq?tqx=out:csv&gid=1274638966";
+
+/* Colunas fixas */
+const COL_SEM = 0; // A
+const COL_UBS = 1; // B
+const COL_ANO = 4; // E
+/* ============================================ */
+
+let dados = [];
+let colunas = [];
+let charts = {};
+
+Papa.parse(CSV_URL, {
+  download: true,
+  header: true,
+  skipEmptyLines: true,
+  complete: r => {
+    dados = r.data;
+    colunas = Object.keys(dados[0]);
+    montarFiltros();
+    atualizarDashboard();
+  }
+});
+
+document.getElementById('filtroAno').onchange = atualizarDashboard;
+document.getElementById('filtroUBS').onchange = atualizarDashboard;
+
+/* ===== FILTROS ===== */
+function montarFiltros(){
+  preencherSelect('filtroAno', colunas[COL_ANO]);
+  preencherSelect('filtroUBS', colunas[COL_UBS]);
+}
+
+function preencherSelect(id, campo){
+  const sel = document.getElementById(id);
+  sel.innerHTML = '<option value="">Todos</option>';
+  [...new Set(dados.map(d=>d[campo]))].filter(v=>v).sort()
+    .forEach(v=>{
+      let o=document.createElement('option');
+      o.value=v; o.textContent=v;
+      sel.appendChild(o);
+    });
+}
+
+function dadosFiltrados(){
+  const ano = filtroAno.value;
+  const ubs = filtroUBS.value;
+  return dados.filter(d =>
+    (!ano || d[colunas[COL_ANO]]==ano) &&
+    (!ubs || d[colunas[COL_UBS]]==ubs)
+  );
+}
+
+/* ===== DASHBOARD ===== */
+function atualizarDashboard(){
+  const df = dadosFiltrados();
+  graficoAno(df);
+  graficoSem(df);
+  graficosVariaveis(df);
+}
+
+/* ===== GRÁFICOS ===== */
+function graficoAno(df){
+  const campo = colunas[COL_ANO];
+  const cont = {};
+  df.forEach(d=>cont[d[campo]]=(cont[d[campo]]||0)+1);
+
+  desenhar('grafAno','bar',
+    Object.keys(cont),
+    Object.values(cont),
+    'Distribuição por Ano de Sintomas'
+  );
+}
+
+function graficoSem(df){
+  const campo = colunas[COL_SEM];
+  const cont = {};
+  df.forEach(d=>cont[d[campo]]=(cont[d[campo]]||0)+1);
+
+  desenhar('grafSem','line',
+    Object.keys(cont).sort((a,b)=>a-b),
+    Object.values(cont),
+    'Evolução Temporal (SEM_PRI)', true
+  );
+}
+
+function graficosVariaveis(df){
+  const area = document.getElementById('graficosVariaveis');
+  area.innerHTML='';
+  colunas.forEach((c,i)=>{
+    const box=document.createElement('div');
+    box.className='card';
+    const cv=document.createElement('canvas');
+    cv.id='var'+i;
+    box.appendChild(cv);
+    area.appendChild(box);
+
+    const cont={};
+    df.forEach(d=>{
+      const v=d[c]||'Ignorado';
+      cont[v]=(cont[v]||0)+1;
+    });
+
+    desenhar(cv.id,'bar',
+      Object.keys(cont).slice(0,10),
+      Object.values(cont).slice(0,10),
+      c
+    );
+  });
+}
+
+function desenhar(id,tipo,labels,vals,titulo,fill=false){
+  if(charts[id]) charts[id].destroy();
+  charts[id]=new Chart(document.getElementById(id),{
+    type:tipo,
+    data:{labels,datasets:[{
+      data:vals,
+      fill,
+      tension:.4,
+      borderRadius:8
+    }]},
+    options:{
+      responsive:true,
+      plugins:{
+        legend:{display:false},
+        title:{display:true,text:titulo}
+      },
+      animation:{duration:900,easing:'easeOutQuart'}
+    }
+  });
+}
+</script>
+</body>
+</html>
