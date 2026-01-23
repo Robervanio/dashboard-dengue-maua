@@ -5,13 +5,23 @@
 <title>Dados de Arboviroses de Mauá</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 
+<!-- Tailwind -->
 <script src="https://cdn.tailwindcss.com"></script>
+
+<!-- Chart.js -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<!-- PapaParse -->
 <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
 
 <style>
 body { background: linear-gradient(180deg,#f8fafc,#e2e8f0); }
-.card { background:#fff; border-radius:18px; padding:16px; box-shadow:0 10px 25px rgba(0,0,0,.08); }
+.card {
+  background:#fff;
+  border-radius:18px;
+  padding:16px;
+  box-shadow:0 10px 25px rgba(0,0,0,.08);
+}
 canvas { max-height:380px; }
 </style>
 </head>
@@ -25,7 +35,7 @@ Dados de Arboviroses de Mauá
 
 <!-- FILTROS -->
 <div class="card mb-6 grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4">
-  <select id="filtroFI" multiple class="border rounded p-2" title="Ano de Sintomas"></select>
+  <select id="filtroFI" multiple class="border rounded p-2"></select>
   <select id="filtroFD" class="border rounded p-2"></select>
   <select id="filtroFE" class="border rounded p-2"></select>
   <select id="filtroFF" class="border rounded p-2"></select>
@@ -35,11 +45,26 @@ Dados de Arboviroses de Mauá
 
 <!-- INDICADORES -->
 <div class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
-  <div class="card text-center"><h2 id="totFD" class="text-2xl font-bold"></h2><p>Notificações</p></div>
-  <div class="card text-center"><h2 id="confFD" class="text-2xl font-bold"></h2><p>Confirmados</p></div>
-  <div class="card text-center"><h2 id="autoFE" class="text-2xl font-bold"></h2><p>Autóctones</p></div>
-  <div class="card text-center"><h2 id="obInv" class="text-2xl font-bold"></h2><p>Óbitos em investigação</p></div>
-  <div class="card text-center"><h2 id="obDengue" class="text-2xl font-bold"></h2><p>Óbitos por dengue</p></div>
+  <div class="card text-center">
+    <h2 id="totFD" class="text-2xl font-bold"></h2>
+    <p>Notificações</p>
+  </div>
+  <div class="card text-center">
+    <h2 id="confFD" class="text-2xl font-bold"></h2>
+    <p>Confirmados</p>
+  </div>
+  <div class="card text-center">
+    <h2 id="autoFE" class="text-2xl font-bold"></h2>
+    <p>Autóctones</p>
+  </div>
+  <div class="card text-center">
+    <h2 id="obInv" class="text-2xl font-bold"></h2>
+    <p>Óbitos em investigação</p>
+  </div>
+  <div class="card text-center">
+    <h2 id="obDengue" class="text-2xl font-bold"></h2>
+    <p>Óbitos por dengue</p>
+  </div>
 </div>
 
 <!-- GRÁFICOS -->
@@ -56,6 +81,7 @@ Dados de Arboviroses de Mauá
 </div>
 
 <script>
+/* ================= CONFIG ================= */
 const CSV_URL =
 "https://docs.google.com/spreadsheets/d/1xkuMcqxy2GJaPEyiBv5Z6kuTVpVjQ7BHFiYpyVRmthU/gviz/tq?tqx=out:csv&gid=10281555";
 
@@ -65,116 +91,148 @@ const C = {
   L:"L", AG:"AG", FK:"FK", FN:"FN"
 };
 
-let dados=[], charts={};
+let dados = [];
+let charts = {};
+/* ========================================= */
 
 Papa.parse(CSV_URL,{
   download:true,
   header:true,
   skipEmptyLines:true,
   complete:r=>{
-    dados=r.data;
+    dados = r.data;
     montarFiltros();
-    atualizar();
+    atualizarDashboard();
   }
 });
 
-document.querySelectorAll("select").forEach(s=>s.onchange=atualizar);
+document.querySelectorAll("select")
+  .forEach(s => s.addEventListener("change", atualizarDashboard));
 
-/* ===== FILTROS ===== */
+/* ============ FILTROS ============ */
 function montarFiltros(){
-  multi("filtroFI",C.FI,"Ano de Sintomas");
-  simple("filtroFD",C.FD,"Confirmados");
-  simple("filtroFE",C.FE,"Autóctone");
-  simple("filtroFF",C.FF,"Município de Notificação");
-  simple("filtroFC",C.FC,"Classificação");
-  simple("filtroFM",C.FM,"Território");
+  filtroMulti("filtroFI", C.FI, "Ano de Sintomas");
+  filtroSimples("filtroFD", C.FD, "Confirmados");
+  filtroSimples("filtroFE", C.FE, "Autóctone");
+  filtroSimples("filtroFF", C.FF, "Município de Notificação");
+  filtroSimples("filtroFC", C.FC, "Classificação");
+  filtroSimples("filtroFM", C.FM, "Território");
 }
 
-function simple(id,c,label){
-  const s=document.getElementById(id);
-  s.innerHTML=`<option value="">${label} (Todos)</option>`;
-  [...new Set(dados.map(d=>d[c]).filter(Boolean))].sort()
-    .forEach(v=>s.add(new Option(v,v)));
+function filtroSimples(id, col, label){
+  const s = document.getElementById(id);
+  s.innerHTML = `<option value="">${label} (Todos)</option>`;
+
+  [...new Set(
+    dados
+      .map(d => (d[col] || "").trim())
+      .filter(v => v)
+  )]
+  .sort()
+  .forEach(v => s.add(new Option(v, v)));
 }
 
-function multi(id,c,label){
-  const s=document.getElementById(id);
-  s.innerHTML='';
-  [...new Set(dados.map(d=>d[c]).filter(Boolean))].sort()
-    .forEach(v=>s.add(new Option(v,v)));
+function filtroMulti(id, col){
+  const s = document.getElementById(id);
+  s.innerHTML = "";
+
+  [...new Set(
+    dados
+      .map(d => (d[col] || "").trim())
+      .filter(v => v)
+  )]
+  .sort()
+  .forEach(v => s.add(new Option(v, v)));
 }
 
-/* ===== FILTRAGEM ===== */
-function filtrados(){
-  const anos=[...filtroFI.selectedOptions].map(o=>o.value);
-  return dados.filter(d=>
-    (!anos.length || anos.includes(d[C.FI])) &&
-    (!filtroFD.value || d[C.FD]==filtroFD.value) &&
-    (!filtroFE.value || d[C.FE]==filtroFE.value) &&
-    (!filtroFF.value || d[C.FF]==filtroFF.value) &&
-    (!filtroFC.value || d[C.FC]==filtroFC.value) &&
-    (!filtroFM.value || d[C.FM]==filtroFM.value)
+/* ============ FILTRAGEM ============ */
+function dadosFiltrados(){
+  const anos = [...filtroFI.selectedOptions].map(o => o.value);
+
+  return dados.filter(d =>
+    (!anos.length || anos.includes((d[C.FI] || "").trim())) &&
+    (!filtroFD.value || (d[C.FD] || "").trim() === filtroFD.value) &&
+    (!filtroFE.value || (d[C.FE] || "").trim() === filtroFE.value) &&
+    (!filtroFF.value || (d[C.FF] || "").trim() === filtroFF.value) &&
+    (!filtroFC.value || (d[C.FC] || "").trim() === filtroFC.value) &&
+    (!filtroFM.value || (d[C.FM] || "").trim() === filtroFM.value)
   );
 }
 
-/* ===== ATUALIZA DASHBOARD ===== */
-function atualizar(){
-  const df=filtrados();
+/* ============ DASHBOARD ============ */
+function atualizarDashboard(){
+  const df = dadosFiltrados();
 
-  indicador("totFD",df.length);
-  indicador("confFD",df.filter(d=>d[C.FD]=="Sim").length);
-  indicador("autoFE",df.filter(d=>d[C.FE]=="Sim").length);
-  indicador("obInv",df.filter(d=>d[C.FK]=="Óbito em investigação").length);
-  indicador("obDengue",df.filter(d=>d[C.FK]=="Óbito por dengue").length);
+  atualizarIndicador("totFD", df.length);
+  atualizarIndicador("confFD", df.filter(d => (d[C.FD] || "").trim() === "Sim").length);
+  atualizarIndicador("autoFE", df.filter(d => (d[C.FE] || "").trim() === "Sim").length);
+  atualizarIndicador("obInv", df.filter(d => (d[C.FK] || "").trim() === "Óbito em investigação").length);
+  atualizarIndicador("obDengue", df.filter(d => (d[C.FK] || "").trim() === "Óbito por dengue").length);
 
-  linha("grafFI",df,C.FI,"Casos por Ano de Sintomas");
-  linha("grafL",df,C.L,"Evolução Semanal (1 a 53)",true);
-  barras("grafAG",df,C.AG,"UBS de Referência");
-  pizza("grafFC",df,C.FC,"Classificação");
-  barras("grafFM",df,C.FM,"Território");
-  pizza("grafFK",df,C.FK,"Evolução");
-  barras("grafFN",df,C.FN,"Unidade Notificadora");
+  grafLinha("grafFI", df, C.FI, "Casos por Ano de Sintomas");
+  grafLinha("grafL", df, C.L, "Evolução Semanal (1 a 53)", true);
+  grafBarra("grafAG", df, C.AG, "UBS de Referência");
+  grafPizza("grafFC", df, C.FC, "Classificação");
+  grafBarra("grafFM", df, C.FM, "Território");
+  grafPizza("grafFK", df, C.FK, "Evolução");
+  grafBarra("grafFN", df, C.FN, "Unidade Notificadora");
 }
 
-/* ===== FUNÇÕES GRÁFICAS ===== */
-function indicador(id,v){document.getElementById(id).textContent=v;}
+/* ============ UTILIDADES ============ */
+function atualizarIndicador(id, valor){
+  document.getElementById(id).textContent = valor;
+}
 
-function contar(df,c){
-  const o={};
-  df.forEach(d=>o[d[c]]=(o[d[c]]||0)+1);
+function contar(df, col){
+  const o = {};
+  df.forEach(d => {
+    const v = (d[col] || "").trim();
+    if (!v) return;
+    o[v] = (o[v] || 0) + 1;
+  });
   return o;
 }
 
-function render(id,type,labels,data,title){
-  if(charts[id]) charts[id].destroy();
-  charts[id]=new Chart(document.getElementById(id),{
-    type,
-    data:{labels,datasets:[{
-      data,
-      borderRadius:8,
-      tension:.4
-    }]},
+function render(id, tipo, labels, data, titulo){
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(document.getElementById(id),{
+    type: tipo,
+    data:{
+      labels: labels,
+      datasets:[{
+        data: data,
+        borderRadius: 8,
+        tension: .4
+      }]
+    },
     options:{
-      plugins:{title:{display:true,text:title}},
-      responsive:true
+      responsive:true,
+      plugins:{
+        title:{ display:true, text: titulo },
+        legend:{ display: tipo !== "bar" }
+      }
     }
   });
 }
 
-function linha(id,df,c,t,ord=false){
-  const o=contar(df,c);
-  let k=Object.keys(o);
-  if(ord) k=k.sort((a,b)=>a-b);
-  render(id,"line",k,k.map(x=>o[x]),t);
+/* ============ GRÁFICOS ============ */
+function grafLinha(id, df, col, titulo, ordenar=false){
+  const o = contar(df, col);
+  let labels = Object.keys(o);
+  if (ordenar) labels = labels.sort((a,b)=>a-b);
+  render(id, "line", labels, labels.map(l=>o[l]), titulo);
 }
-function barras(id,df,c,t){
-  const o=contar(df,c);
-  render(id,"bar",Object.keys(o),Object.values(o),t);
+
+function grafBarra(id, df, col, titulo){
+  const o = contar(df, col);
+  render(id, "bar", Object.keys(o), Object.values(o), titulo);
 }
-function pizza(id,df,c,t){
-  const o=contar(df,c);
-  render(id,"pie",Object.keys(o),Object.values(o),t);
+
+function grafPizza(id, df, col, titulo){
+  const o = contar(df, col);
+  render(id, "pie", Object.keys(o), Object.values(o), titulo);
 }
 </script>
+
 </body>
 </html>
