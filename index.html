@@ -24,11 +24,13 @@ Dados de Arboviroses de Mauá
 </h1>
 
 <!-- FILTROS -->
-<div class="card mb-6 grid grid-cols-1 md:grid-cols-4 gap-4">
-  <select id="filtroFI" multiple class="border rounded p-2"></select>
+<div class="card mb-6 grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4">
+  <select id="filtroFI" multiple class="border rounded p-2" title="Ano de Sintomas"></select>
   <select id="filtroFD" class="border rounded p-2"></select>
   <select id="filtroFE" class="border rounded p-2"></select>
   <select id="filtroFF" class="border rounded p-2"></select>
+  <select id="filtroFC" class="border rounded p-2"></select>
+  <select id="filtroFM" class="border rounded p-2"></select>
 </div>
 
 <!-- INDICADORES -->
@@ -36,8 +38,8 @@ Dados de Arboviroses de Mauá
   <div class="card text-center"><h2 id="totFD" class="text-2xl font-bold"></h2><p>Notificações</p></div>
   <div class="card text-center"><h2 id="confFD" class="text-2xl font-bold"></h2><p>Confirmados</p></div>
   <div class="card text-center"><h2 id="autoFE" class="text-2xl font-bold"></h2><p>Autóctones</p></div>
-  <div class="card text-center"><h2 id="obInv" class="text-2xl font-bold"></h2><p>Óbito em investigação</p></div>
-  <div class="card text-center"><h2 id="obDengue" class="text-2xl font-bold"></h2><p>Óbito por dengue</p></div>
+  <div class="card text-center"><h2 id="obInv" class="text-2xl font-bold"></h2><p>Óbitos em investigação</p></div>
+  <div class="card text-center"><h2 id="obDengue" class="text-2xl font-bold"></h2><p>Óbitos por dengue</p></div>
 </div>
 
 <!-- GRÁFICOS -->
@@ -45,10 +47,10 @@ Dados de Arboviroses de Mauá
   <div class="card"><canvas id="grafFI"></canvas></div>
   <div class="card"><canvas id="grafL"></canvas></div>
   <div class="card"><canvas id="grafAG"></canvas></div>
-  <div class="card"><canvas id="grafFM"></canvas></div>
-  <div class="card"><canvas id="grafFN"></canvas></div>
   <div class="card"><canvas id="grafFC"></canvas></div>
+  <div class="card"><canvas id="grafFM"></canvas></div>
   <div class="card"><canvas id="grafFK"></canvas></div>
+  <div class="card"><canvas id="grafFN"></canvas></div>
 </div>
 
 </div>
@@ -57,17 +59,18 @@ Dados de Arboviroses de Mauá
 const CSV_URL =
 "https://docs.google.com/spreadsheets/d/1xkuMcqxy2GJaPEyiBv5Z6kuTVpVjQ7BHFiYpyVRmthU/gviz/tq?tqx=out:csv&gid=10281555";
 
-/* COLUNAS */
+/* COLUNAS UTILIZADAS */
 const C = {
-  FI: "FI", FD: "FD", FE: "FE", FF: "FF",
-  L: "L", AG: "AG", FM: "FM",
-  FC: "FC", FK: "FK", FN: "FN"
+  FI:"FI", FD:"FD", FE:"FE", FF:"FF", FC:"FC", FM:"FM",
+  L:"L", AG:"AG", FK:"FK", FN:"FN"
 };
 
 let dados=[], charts={};
 
 Papa.parse(CSV_URL,{
-  download:true, header:true,
+  download:true,
+  header:true,
+  skipEmptyLines:true,
   complete:r=>{
     dados=r.data;
     montarFiltros();
@@ -75,45 +78,46 @@ Papa.parse(CSV_URL,{
   }
 });
 
-["filtroFI","filtroFD","filtroFE","filtroFF"].forEach(id=>{
-  document.getElementById(id).onchange=atualizar;
-});
+document.querySelectorAll("select").forEach(s=>s.onchange=atualizar);
 
+/* ===== FILTROS ===== */
 function montarFiltros(){
-  multi("filtroFI",C.FI);
-  simple("filtroFD",C.FD);
-  simple("filtroFE",C.FE);
-  simple("filtroFF",C.FF);
+  multi("filtroFI",C.FI,"Ano de Sintomas");
+  simple("filtroFD",C.FD,"Confirmados");
+  simple("filtroFE",C.FE,"Autóctone");
+  simple("filtroFF",C.FF,"Município de Notificação");
+  simple("filtroFC",C.FC,"Classificação");
+  simple("filtroFM",C.FM,"Território");
 }
 
-function simple(id,c){
+function simple(id,c,label){
   const s=document.getElementById(id);
-  s.innerHTML='<option value="">Todos</option>';
-  [...new Set(dados.map(d=>d[c]))].forEach(v=>{
-    if(v){ let o=document.createElement("option");
-      o.value=v; o.text=v; s.appendChild(o); }
-  });
+  s.innerHTML=`<option value="">${label} (Todos)</option>`;
+  [...new Set(dados.map(d=>d[c]).filter(Boolean))].sort()
+    .forEach(v=>s.add(new Option(v,v)));
 }
 
-function multi(id,c){
+function multi(id,c,label){
   const s=document.getElementById(id);
   s.innerHTML='';
-  [...new Set(dados.map(d=>d[c]))].sort().forEach(v=>{
-    let o=document.createElement("option");
-    o.value=v; o.text=v; s.appendChild(o);
-  });
+  [...new Set(dados.map(d=>d[c]).filter(Boolean))].sort()
+    .forEach(v=>s.add(new Option(v,v)));
 }
 
+/* ===== FILTRAGEM ===== */
 function filtrados(){
   const anos=[...filtroFI.selectedOptions].map(o=>o.value);
   return dados.filter(d=>
     (!anos.length || anos.includes(d[C.FI])) &&
     (!filtroFD.value || d[C.FD]==filtroFD.value) &&
     (!filtroFE.value || d[C.FE]==filtroFE.value) &&
-    (!filtroFF.value || d[C.FF]==filtroFF.value)
+    (!filtroFF.value || d[C.FF]==filtroFF.value) &&
+    (!filtroFC.value || d[C.FC]==filtroFC.value) &&
+    (!filtroFM.value || d[C.FM]==filtroFM.value)
   );
 }
 
+/* ===== ATUALIZA DASHBOARD ===== */
 function atualizar(){
   const df=filtrados();
 
@@ -123,45 +127,53 @@ function atualizar(){
   indicador("obInv",df.filter(d=>d[C.FK]=="Óbito em investigação").length);
   indicador("obDengue",df.filter(d=>d[C.FK]=="Óbito por dengue").length);
 
-  linha("grafFI",df,C.FI,"Casos por Ano");
-  linha("grafL",df,C.L,"Evolução Semanal (1–53)",true);
-  barras("grafAG",df,C.AG,"AG");
-  barras("grafFM",df,C.FM,"FM");
-  barras("grafFN",df,C.FN,"FN");
-  pizza("grafFC",df,C.FC,"FC");
-  pizza("grafFK",df,C.FK,"FK");
+  linha("grafFI",df,C.FI,"Casos por Ano de Sintomas");
+  linha("grafL",df,C.L,"Evolução Semanal (1 a 53)",true);
+  barras("grafAG",df,C.AG,"UBS de Referência");
+  pizza("grafFC",df,C.FC,"Classificação");
+  barras("grafFM",df,C.FM,"Território");
+  pizza("grafFK",df,C.FK,"Evolução");
+  barras("grafFN",df,C.FN,"Unidade Notificadora");
 }
 
-function indicador(id,val){document.getElementById(id).textContent=val;}
+/* ===== FUNÇÕES GRÁFICAS ===== */
+function indicador(id,v){document.getElementById(id).textContent=v;}
 
-function contagem(df,c){
+function contar(df,c){
   const o={};
   df.forEach(d=>o[d[c]]=(o[d[c]]||0)+1);
   return o;
 }
 
-function draw(id,type,labels,data,title){
+function render(id,type,labels,data,title){
   if(charts[id]) charts[id].destroy();
   charts[id]=new Chart(document.getElementById(id),{
     type,
-    data:{labels,datasets:[{data,fill:true,tension:.4}]},
-    options:{plugins:{legend:{display:type!="bar"},title:{display:true,text:title}}}
+    data:{labels,datasets:[{
+      data,
+      borderRadius:8,
+      tension:.4
+    }]},
+    options:{
+      plugins:{title:{display:true,text:title}},
+      responsive:true
+    }
   });
 }
 
 function linha(id,df,c,t,ord=false){
-  const o=contagem(df,c);
+  const o=contar(df,c);
   let k=Object.keys(o);
   if(ord) k=k.sort((a,b)=>a-b);
-  draw(id,"line",k,k.map(x=>o[x]),t);
+  render(id,"line",k,k.map(x=>o[x]),t);
 }
 function barras(id,df,c,t){
-  const o=contagem(df,c);
-  draw(id,"bar",Object.keys(o),Object.values(o),t);
+  const o=contar(df,c);
+  render(id,"bar",Object.keys(o),Object.values(o),t);
 }
 function pizza(id,df,c,t){
-  const o=contagem(df,c);
-  draw(id,"pie",Object.keys(o),Object.values(o),t);
+  const o=contar(df,c);
+  render(id,"pie",Object.keys(o),Object.values(o),t);
 }
 </script>
 </body>
